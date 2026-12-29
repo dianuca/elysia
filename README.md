@@ -10,6 +10,8 @@ A living enchanted forest in the browser. A single seed falls into darkness; you
 | ![Winter night](docs/winter-night.jpg) | ![The Whispering Woods in autumn](docs/autumn-woods.jpg) |
 | ![Your garden](docs/garden.jpg) | ![The finale](docs/finale.jpg) |
 
+**Live:** https://dianuca.github.io/elysia/
+
 ## Run it
 
 Needs Node 20.19 or newer.
@@ -20,6 +22,8 @@ npm run dev       # http://localhost:5173
 npm run build     # static site in dist/, works from any folder or host
 npm test
 ```
+
+Every push to `main` is built, tested and published by `.github/workflows/pages.yml`. In the repository settings, Pages must use **GitHub Actions** as its source; publishing the branch directly serves unbuilt source and shows a black page.
 
 ## Controls
 
