@@ -23,7 +23,7 @@ npm run build     # static site in dist/, works from any folder or host
 npm test
 ```
 
-Every push to `main` is built, tested and published by `.github/workflows/pages.yml`. In the repository settings, Pages must use **GitHub Actions** as its source; publishing the branch directly serves unbuilt source and shows a black page.
+Every push to `main` is built, tested and published by `.github/workflows/pages.yml`. In the repository settings, Pages must use **GitHub Actions** as its source; publishing the branch directly serves unbuilt source and shows a blank page.
 
 ## Controls
 
