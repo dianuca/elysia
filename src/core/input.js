@@ -1,8 +1,8 @@
-// Drag to look, tap to go, WASD to glide, 1-4 to cast. Works with mouse,
+// Drag, arrows or Q/E to look, tap to go, WASD to glide, 1-4 to cast. Mouse,
 // touch and keyboard through one small event hub.
 export class Input {
   constructor(el) {
-    this.el = el; this.keys = new Set(); this.look = { x: 0, y: 0 }; this.zoom = 0; this.last = performance.now();
+    this.el = el; this.keys = new Set(); this.look = { x: 0, y: 0 }; this.zoom = 0; this.turn = { x: 0, y: 0, z: 0 }; this.last = performance.now();
     this.handlers = {}; this.pointers = new Map(); this.pointer = { x: 0, y: 0, down: false };
     el.addEventListener('pointerdown', (e) => {
       if (e.button > 0 && e.pointerType === 'mouse' && e.button !== 2) return;
@@ -49,7 +49,14 @@ export class Input {
   emit(name, e) { for (const f of this.handlers[name] || []) f(e); }
   axis() {
     const k = (...c) => (c.some((x) => this.keys.has(x)) ? 1 : 0);
-    return { x: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), y: k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), fast: k('ShiftLeft', 'ShiftRight') };
+    return { x: k('KeyD') - k('KeyA'), y: k('KeyW') - k('KeyS'), fast: k('ShiftLeft', 'ShiftRight') };
+  }
+  /** Turns held keys into the same signal as dragging, easing in and out. */
+  keyLook(dt) {
+    const k = (...c) => (c.some((x) => this.keys.has(x)) ? 1 : 0), t = this.turn;
+    const want = { x: k('ArrowRight', 'KeyE') - k('ArrowLeft', 'KeyQ'), y: k('ArrowDown') - k('ArrowUp'), z: k('Minus', 'NumpadSubtract') - k('Equal', 'NumpadAdd') };
+    for (const a of ['x', 'y', 'z']) { t[a] += (want[a] - t[a]) * (1 - Math.exp(-dt * 9)); if (!want[a] && Math.abs(t[a]) < 0.002) t[a] = 0; }
+    this.look.x += t.x * 430 * dt; this.look.y += t.y * 300 * dt; this.zoom += t.z * 9 * dt;
   }
   drain() { const o = { x: this.look.x, y: this.look.y, zoom: this.zoom }; this.look.x = this.look.y = this.zoom = 0; return o; }
 }

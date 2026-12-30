@@ -29,9 +29,9 @@ Every push to `main` is built, tested and published by `.github/workflows/pages.
 
 | Action | Mouse and keyboard | Touch |
 |---|---|---|
-| Look around | Drag | Drag |
+| Look around | Drag, arrow keys, or Q and E | Drag |
 | Move | Click the ground, or W A S D (Shift to hurry) | Tap the ground |
-| Closer, further | Scroll | Pinch |
+| Closer, further | Scroll, or + and - | Pinch |
 | Magic | Hold a pod, or keys 1 to 4 | Hold a pod |
 | Places, garden | M, G | Menu |
 

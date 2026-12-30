@@ -263,7 +263,7 @@ function guide(cur) {
     ui.hint(`<b>${cur.w.title}</b>${why} Hold ${MAGICS[i].name}.`); ui.want(i, cur.w.progress - cur.step); lesson = 3; return;
   }
   ui.want(-1);
-  if (lesson === 0) { ui.hint(touch ? 'Drag to look around. Tap the ground to glide there.' : 'Drag to look around. Click the ground, or use W A S D, to glide.'); if (moved > 7) lesson = 1; } else if (lesson === 1) ui.hint(touch ? 'Press and hold one of the four pods to use magic.' : 'Hold one of the four pods, or keys 1 to 4, to use magic.');
+  if (lesson === 0) { ui.hint(touch ? 'Drag to look around. Tap the ground to glide there.' : 'Drag, or use the arrow keys, to look around. Click the ground, or use W A S D, to glide.'); if (moved > 7) lesson = 1; } else if (lesson === 1) ui.hint(touch ? 'Press and hold one of the four pods to use magic.' : 'Hold one of the four pods, or keys 1 to 4, to use magic.');
   else if (lesson === 2) { const n = wounds.nearest(wisp.pos.x, wisp.pos.z); ui.hint(n ? 'Threads of light mark places that are hurt. Follow the nearest one.' : null); } else ui.hint(null);
 }
 
@@ -295,6 +295,7 @@ function frame(dt) {
   U.uWind.value.set(Math.cos(wa), Math.sin(wa), Math.max(0.05, wind.now), U.uWind.value.w + dt * (0.6 + wind.now * 1.7));
 
   const idle = input.idle();
+  input.keyLook(dt);
   const look = input.drain();
   const busy = intro || finale.on;
   if (!busy) {

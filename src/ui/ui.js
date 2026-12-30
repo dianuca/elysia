@@ -84,7 +84,7 @@ export class UI {
     box.innerHTML = `<svg viewBox="0 0 124 124">${SEASONS.map((s, i) => `<g role="radio" tabindex="-1" aria-label="${s.name}" aria-checked="false" data-i="${i}" stroke="${col[i]}"><path class="ring" d="${arc(33, i)}"/><path class="ring" d="${arc(60, i)}"/><path class="arc" d="${arc(R, i)}"/><path class="hit" d="${arc(R, i)}"/></g>`).join('')}<text x="62" y="68"></text></svg>`;
     this.seasonEls = [...box.querySelectorAll('[role=radio]')];
     this.seasonEls.forEach((g, i) => {
-      g.onclick = () => this.h.season(i);
+      g.onclick = (e) => { this.h.season(i); if (e.detail) document.getElementById('stage').focus({ preventScroll: true }); }; // after a mouse click the arrows turn the camera again
       g.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); const n = (i + d + 4) % 4; this.h.season(n); this.seasonEls[n].focus(); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.h.season(i); } };
       g.onpointerenter = () => this.seasonLabel(SEASONS[i].name); g.onpointerleave = () => this.seasonLabel();
     });
@@ -138,7 +138,7 @@ export class UI {
     const set = this.settings = el(`<section class="panel settings" aria-label="Settings"><h3>Settings</h3><button class="close">Close</button>
       <div class="row"><span id="snd">Sound</span><button class="switch" role="switch" aria-labelledby="snd"></button></div>
       <div class="row"><label for="q">Picture quality</label><select id="q"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div>
-      <h4>Controls</h4><dl><dt>Drag</dt><dd>Look around</dd><dt>Tap the ground</dt><dd>Glide there</dd><dt>W A S D</dt><dd>Move, Shift to hurry</dd><dt>Hold 1 to 4</dt><dd>Use magic</dd><dt>Scroll or pinch</dt><dd>Move the camera closer or away</dd><dt>M, G</dt><dd>Places, garden</dd></dl>
+      <h4>Controls</h4><dl><dt>Drag</dt><dd>Look around</dd><dt>Arrow keys</dt><dd>Turn the camera, or Q and E</dd><dt>Tap the ground</dt><dd>Glide there</dd><dt>W A S D</dt><dd>Move, Shift to hurry</dd><dt>Hold 1 to 4</dt><dd>Use magic</dd><dt>Scroll or pinch</dt><dd>Move the camera closer or away, or + and -</dd><dt>M, G</dt><dd>Places, garden</dd></dl>
       <h4>Your forest</h4><button class="act" data-a="intro">Watch the opening again</button><button class="act" data-a="finale" hidden>Release the seeds again</button><button class="act" data-a="reset">Start a new forest</button></section>`);
     this.root.append(map, book, set);
     for (const b of this.hud.querySelectorAll('[data-open]')) b.onclick = () => this.toggle(b.dataset.open);
