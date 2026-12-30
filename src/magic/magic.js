@@ -31,7 +31,7 @@ export class Magic {
     const p = wisp.pos;
     U.uCast.value.set(p.x, p.z, this.radius, this.power * 0.85);
     U.uCastColor.value.copy(this.tint);
-    wisp.light.intensity = 7 + this.mix[1] * 20 + this.power * 3;
+    wisp.light.intensity = 3.4 + this.mix[1] * 22 + this.power * 3;
     wisp.light.distance = 13 + this.mix[1] * 13;
     wisp.lift = damp(wisp.lift, this.power * 0.55, 2, dt);
 

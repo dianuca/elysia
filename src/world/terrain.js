@@ -28,13 +28,21 @@ export function makeTerrain(layout) {
       vec4 s = seasonAt(p), st = stateAt(p), z = texture2D(uZones, gridUv(p));
       vec3 A = texture2D(uPaint, p * .115).rgb, B = texture2D(uPaint, p * .031 + .37).rgb;
       float br = A.r * .6 + B.r * .4;
-      vec3 g = meadowTint(p, s, st, smoothstep(.1, 1., br) * .62 + A.g * .16);
+      float camD = distance(vWorld, cameraPosition);
+      vec3 dt = texture2D(uDetail, p * .42).rgb, dt2 = texture2D(uDetail, p * .13 + .3).rgb;
+      float fine = smoothstep(42., 8., camD);
+      vec3 g = meadowTint(p, s, st, smoothstep(.1, 1., br) * .62 + A.g * .16 + (dt.r - .4) * .22 * fine);
+      g *= mix(1., .50 + .25 * dt.r, m.r * smoothstep(34., 20., camD)); // blades shade their own soil
+      g *= mix(1., .84 + .22 * (dt2.r - .4), smoothstep(16., 40., camD)); // distant meadow keeps its weight
       vec3 rockUv = vWorld * .10;
       vec3 w3 = pow(abs(vN), vec3(5.)); w3 /= w3.x + w3.y + w3.z;
       vec3 mt = texture2D(uMatter, rockUv.zy).rgb * w3.x + texture2D(uMatter, rockUv.xz).rgb * w3.y + texture2D(uMatter, rockUv.xy).rgb * w3.z;
       vec3 stone = mix(vec3(.13,.15,.20), vec3(.50,.50,.50), mt.g * .8 + A.g * .2);
+      vec3 ds = texture2D(uDetail, vWorld.zy * .17).rgb * w3.x + texture2D(uDetail, vWorld.xz * .17).rgb * w3.y + texture2D(uDetail, vWorld.xy * .17).rgb * w3.z;
+      stone *= .55 + .78 * ds.b;
       stone = mix(stone, stone * vec3(.62,.80,1.15), z.g);
-      vec3 earth = mix(vec3(.15,.092,.065), vec3(.44,.31,.20), br);
+      vec3 earth = mix(vec3(.115,.070,.048), vec3(.40,.275,.175), clamp(br * .55 + dt.r * .55 * mix(.6, 1., fine) - .04, 0., 1.));
+      earth = mix(earth, mix(vec3(.20,.18,.17), vec3(.55,.50,.45), br), smoothstep(.72, .84, dt.r) * .8 * fine);
       earth = mix(earth, bySeason(s, earth, earth * 1.08, earth * vec3(1.2,.9,.75), vec3(.62,.70,.78)), .85);
       float edge = (A.g - .5) * .55;
       float rock = smoothstep(.35, .75, m.a + edge * .8);
@@ -45,7 +53,9 @@ export function makeTerrain(layout) {
       c = mix(c, mix(vec3(.62,.22,.05), vec3(.85,.52,.12), A.b), litter * .75);
       c = mix(c, stone, rock);
       float shore = smoothstep(${(WATER + 0.75).toFixed(2)}, ${(WATER + 0.15).toFixed(2)}, vWorld.y + edge * .5);
-      c = mix(c, mix(vec3(.33,.29,.24), vec3(.66,.60,.48), br) * mix(1., .45, smoothstep(-1., -2.6, vWorld.y)), shore * (1. - z.g * .7));
+      vec3 sand = mix(vec3(.27,.22,.165), vec3(.68,.58,.43), clamp(br * .6 + dt.r * .5, 0., 1.));
+      sand *= mix(1., .45, smoothstep(-1., -2.6, vWorld.y)) * mix(1., .52, smoothstep(-.42, -.86, vWorld.y + edge * .3)); // a dark wet lip
+      c = mix(c, sand, shore * (1. - z.g * .7));
       // wounds: cracked, ashen
       float dead = 1. - smoothstep(.15, .75, st.r + (A.r - .5) * .3);
       float crack = texture2D(uMatter, p * .19).b;
@@ -63,7 +73,11 @@ export function makeTerrain(layout) {
       float mv = texture2D(uMatter, p * .07).b * smoothstep(.4, .7, B.b);
       glow += mix(vec3(.10,.85,.75), vec3(.75,.45,1.), z.a) * mv * (z.g * .85 + z.a * .4 * uNight + z.r * .22 * uNight) * st.r * uGlow * (.7 + .3 * sin(uTime * .8 + p.x * .3));
       vec3 bump = vec3(A.r - texture2D(uPaint, p * .115 + vec2(.006, 0.)).r, 0., A.r - texture2D(uPaint, p * .115 + vec2(0., .006)).r);
-      nrm = normalize(nrm + (viewMatrix * vec4(bump * mix(.55, 1.4, rock), 0.)).xyz);
+      nrm = normalize(nrm + (viewMatrix * vec4(bump * mix(.35, .9, rock), 0.)).xyz);
+      nrm = relief(nrm, -vViewPosition, uDetail, p * .42, vec3(1., 0., 0.), .045 * fine * (1. - rock) * (1. - snow * .6));
+      vec2 ruv = w3.x > .5 ? vWorld.zy : (w3.y > .5 ? vWorld.xz : vWorld.xy);
+      nrm = relief(nrm, -vViewPosition, uDetail, ruv * .17, vec3(0., 0., 1.), .17 * rock * smoothstep(90., 20., camD));
+      occl = mix(1., .72 + .4 * dt.r, fine * (1. - snow * .7));
     `,
     flatNormal: true,
   });

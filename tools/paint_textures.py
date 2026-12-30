@@ -3,12 +3,13 @@
 Every texture is a pack of greyscale layers that shaders tint per season, so
 one painting serves spring, summer, autumn and winter.
 
-  paint.png    R broad gouache strokes   G short dabs        B slow hue drift
-  matter.png   R bark (runs along V)     G rock              B veins / cracks
-  foliage.png  2x2 atlas, RGB value, A cutout:
+  paint.webp    R broad gouache strokes   G short dabs        B slow hue drift
+  matter.webp   R bark (runs along V)     G rock              B veins / cracks
+  foliage.webp  2x2 atlas, RGB value, A cutout:
                round leaves | hanging strands
                needles      | blossom
-  bits.png     2x2 atlas: fern frond | ivy leaf | fallen leaf | broad petal
+  detail.webp   height fields for relief: R soil, G bark plates, B stone
+  bits.webp     2x2 atlas: fern frond | ivy leaf | fallen leaf | broad petal
 """
 import math
 import pathlib
@@ -74,7 +75,7 @@ def paint_pack(n=1024):
     broad = paint(n, broad, flow + 0.5, 5200, 24, 7, 0.06, 0.6)
     dabs = paint(n, tile_noise(n, 12, 3), flow * 1.7, 15000, 11, 6, 0.16)
     hue = tile_noise(n, 70, 4) * 0.6 + tile_noise(n, 18, 5) * 0.4
-    Image.fromarray(np.dstack([u8(stretch(broad)), u8(stretch(dabs)), u8(stretch(hue))])).save(OUT / "paint.png", optimize=True)
+    Image.fromarray(np.dstack([u8(stretch(broad)), u8(stretch(dabs)), u8(stretch(hue))])).save(OUT / "paint.webp", quality=90, method=6, exact=True)
 
 
 def matter_pack(n=512):
@@ -101,13 +102,13 @@ def matter_pack(n=512):
     rock = paint(n, plane, (rng.random(46) * math.pi)[idx], 4600, 26, 9, 0.07)
     edge = np.exp(-((d2 - d) / 5.0) ** 2)
     veins = gaussian_filter(np.clip(edge * (tile_noise(n, 16, 15) * 1.6 - 0.2), 0, 1), 0.8, mode="wrap")
-    Image.fromarray(np.dstack([u8(stretch(bark)), u8(stretch(rock)), u8(stretch(veins))])).save(OUT / "matter.png", optimize=True)
+    Image.fromarray(np.dstack([u8(stretch(bark)), u8(stretch(rock)), u8(stretch(veins))])).save(OUT / "matter.webp", quality=90, method=6, exact=True)
 
 
-SS = 3
+SS = 2
 
 
-def leaf_poly(cx, cy, length, width, a, tip=1.6, n=14):
+def leaf_poly(cx, cy, length, width, a, tip=1.6, n=30):
     pts = []
     for side in (1, -1):
         rng_t = np.linspace(0, 1, n) if side == 1 else np.linspace(1, 0, n)
@@ -118,7 +119,7 @@ def leaf_poly(cx, cy, length, width, a, tip=1.6, n=14):
     return pts
 
 
-def draw_leaf(img, cx, cy, length, width, a, val, tip=1.0):
+def draw_leaf(img, cx, cy, length, width, a, val, tip=1.0, veins=True):
     """One leaf in three touches: body, lit half, midrib."""
     d = ImageDraw.Draw(img)
     body = leaf_poly(cx, cy, length, width, a, tip)
@@ -126,8 +127,20 @@ def draw_leaf(img, cx, cy, length, width, a, val, tip=1.0):
     half = body[:len(body) // 2] + [(cx + length * math.cos(a), cy + length * math.sin(a)), (cx, cy)]
     lit = min(255, int(val * 1.16 + 8))
     d.polygon(half, fill=(lit, lit, lit, 255))
+    if veins and width > 24:  # large enough to show side veins
+        vein = min(255, int(val * 1.2 + 6))
+        shade = max(0, int(val * 0.86))
+        for j in range(1, 6):
+            t = 0.12 + j * 0.135
+            w = width * math.sin(math.pi * t ** 0.75) ** tip * 0.62
+            for sg in (-1, 1):
+                x0, y0 = cx + t * length * math.cos(a), cy + t * length * math.sin(a)
+                px, py = (t + 0.09) * length, w * sg
+                x1, y1 = cx + px * math.cos(a) - py * math.sin(a), cy + px * math.sin(a) + py * math.cos(a)
+                d.line([(x0 + 2, y0 + 2), (x1 + 2, y1 + 2)], fill=(shade, shade, shade, 255), width=max(1, int(width * 0.05)))
+                d.line([(x0, y0), (x1, y1)], fill=(vein, vein, vein, 255), width=max(1, int(width * 0.05)))
     rib = min(255, int(val * 1.34 + 10))
-    d.line([(cx, cy), (cx + length * 0.86 * math.cos(a), cy + length * 0.86 * math.sin(a))], fill=(rib, rib, rib, 255), width=max(1, int(width * 0.12)))
+    d.line([(cx, cy), (cx + length * 0.86 * math.cos(a), cy + length * 0.86 * math.sin(a))], fill=(rib, rib, rib, 255), width=max(1, int(width * 0.075)))
 
 
 def finish(img, n):
@@ -146,19 +159,64 @@ def finish(img, n):
     return np.dstack([u8(rgb)] * 3 + [u8(alpha)])
 
 
+def worley(n, count, seed, aspect=1.0):
+    """Tiling cell noise: distance to nearest and second nearest seed."""
+    r = np.random.default_rng(seed)
+    pts = r.random((count, 2)) * n
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    d1 = np.full((n, n), 1e9, np.float32); d2 = d1.copy(); idx = np.zeros((n, n), int)
+    for i, (sx, sy) in enumerate(pts):
+        dx = np.abs(x - sx); dx = np.minimum(dx, n - dx)
+        dy = np.abs(y - sy); dy = np.minimum(dy, n - dy)
+        q = np.hypot(dx, dy * aspect)
+        near = q < d1
+        d2 = np.where(near, d1, np.minimum(d2, q)); idx = np.where(near, i, idx); d1 = np.where(near, q, d1)
+    return d1, d2, r.random(count)[idx]
+
+
+def warp(a, amount, seed, sigma=22):
+    n = a.shape[0]
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    return map_coordinates(a, [y + (tile_noise(n, sigma, seed) - .5) * amount, x + (tile_noise(n, sigma, seed + 1) - .5) * amount], order=1, mode="grid-wrap")
+
+
+def detail_pack(n=1024):
+    """Relief that stays crisp when the camera comes close."""
+    # Soil: crumbs, half-buried pebbles, twig scratches.
+    crumbs = tile_noise(n, 1.6, 31) * .5 + tile_noise(n, 4, 32) * .5
+    d1, _, k = worley(n, 420, 33)
+    size = 7 + 15 * k ** 3
+    pebble = np.clip(1 - (warp(d1, 7, 34, 8) / size) ** 2, 0, 1) ** .55 * (k > .45)
+    soil = tile_noise(n, 26, 35) * .32 + crumbs * .36 + pebble * .3
+    scratch = paint(n, np.full((n, n), .5), tile_noise(n, 60, 36) * 12, 2600, 15, 1.6, .28, .6)
+    soil += (scratch - .5) * .4
+    # Bark: long plates split by fissures, each plate with its own grain.
+    d1, d2, k = worley(n, 210, 41, .26)
+    gap = warp(np.clip((d2 - d1) / 15, 0, 1), 20, 42, 14)
+    grain = paint(n, tile_noise(n, 6, 43), np.full((n, n), math.pi / 2) + (tile_noise(n, 30, 44) - .5) * .8, 6500, 20, 2.2, .2)
+    bark = gap ** .6 * .68 + grain * .30 * gap + (warp(k, 20, 42, 14) - .5) * .16
+    # Stone: chipped planes, hairline cracks, pitting.
+    d1, d2, k = worley(n, 60, 51, 1.3)
+    chip = warp(k, 34, 52, 18)
+    crack = warp(np.clip((d2 - d1) / 3.4, 0, 1), 46, 53, 12)
+    pits = np.clip((tile_noise(n, 2.2, 54) - .36) * 4, 0, 1)
+    stone = gaussian_filter(chip, 1.2, mode="wrap") * .42 + crack * .26 + pits * .05 + tile_noise(n, 9, 55) * .3
+    Image.fromarray(np.dstack([u8(stretch(soil)), u8(stretch(bark)), u8(stretch(stone))])).save(OUT / "detail.webp", quality=90, method=6, exact=True)
+
+
 def cell(n=512):
     return Image.new("RGBA", (n * SS, n * SS), (0, 0, 0, 0)), n * SS
 
 
-def foliage_atlas(n=512):
+def foliage_atlas(n=1024):
     # Round leaves, back to front, darkest first.
     c1, s = cell(n)
-    for i in range(170):
-        k = i / 170
+    for i in range(300):
+        k = i / 300
         r = (1 - k * 0.35) * 0.39 * s * math.sqrt(rng.random())
         t = rng.random() * math.tau
         x, y = s / 2 + r * math.cos(t), s / 2 + r * math.sin(t)
-        draw_leaf(c1, x, y, s * rng.uniform(.095, .15), s * rng.uniform(.032, .048), t + rng.normal(0, 0.7), int(95 + 125 * k + rng.normal(0, 12)), 0.8)
+        draw_leaf(c1, x, y, s * rng.uniform(.075, .125), s * rng.uniform(.026, .041), t + rng.normal(0, 0.7), int(95 + 125 * k + rng.normal(0, 12)), 0.8)
     # Hanging strands: stems with paired slim leaves.
     c2, s = cell(n)
     d = ImageDraw.Draw(c2)
@@ -195,23 +253,23 @@ def foliage_atlas(n=512):
                 d.line([(x, y), (x + math.cos(a) * nl, y + math.sin(a) * nl)], fill=(v, v, v, 255), width=int(s * 0.0065) + 1)
     # Blossom: five-petal flowers over a few leaves.
     c4, s = cell(n)
-    for i in range(120):
-        k = i / 120
+    for i in range(190):
+        k = i / 190
         r = (1 - k * 0.25) * 0.42 * s * math.sqrt(rng.random())
         t = rng.random() * math.tau
         x, y = s / 2 + r * math.cos(t), s / 2 + r * math.sin(t)
-        R = s * rng.uniform(0.045, 0.068)
+        R = s * rng.uniform(0.036, 0.056)
         a0 = rng.random() * math.tau
         v = int(130 + 95 * k + rng.normal(0, 8))
         for p in range(5):
             a = a0 + p * math.tau / 5
-            draw_leaf(c4, x, y, R, R * 0.42, a, min(235, v + int(rng.normal(0, 8))), 0.6)
+            draw_leaf(c4, x, y, R, R * 0.42, a, min(235, v + int(rng.normal(0, 8))), 0.6, False)
         ImageDraw.Draw(c4).ellipse([x - R * .17, y - R * .17, x + R * .17, y + R * .17], fill=(110, 110, 110, 255))
     cells = [finish(c, n) for c in (c1, c2, c3, c4)]
-    Image.fromarray(np.vstack([np.hstack(cells[:2]), np.hstack(cells[2:])])).save(OUT / "foliage.png", optimize=True)
+    Image.fromarray(np.vstack([np.hstack(cells[:2]), np.hstack(cells[2:])])).save(OUT / "foliage.webp", quality=90, method=6, exact=True)
 
 
-def bits_atlas(n=256):
+def bits_atlas(n=512):
     fern, s = cell(n)
     d = ImageDraw.Draw(fern)
     d.line([(s / 2, s * .99), (s / 2, s * .04)], fill=(120, 120, 120, 255), width=int(s * .012))
@@ -232,16 +290,17 @@ def bits_atlas(n=256):
             y = s * (.78 - .13 * j)
             ImageDraw.Draw(fall).line([(s / 2, y), (s / 2 + sg * s * .17 * (1 - j * .12), y - s * .11)], fill=(215, 215, 215, 255), width=int(s * .008) + 1)
     petal, s = cell(n)
-    draw_leaf(petal, s * .5, s * .97, s * .93, s * .36, -math.pi / 2, 200, 0.6)
+    draw_leaf(petal, s * .5, s * .97, s * .93, s * .36, -math.pi / 2, 200, 0.6, False)
     cells = [finish(c, n) for c in (fern, ivy, fall, petal)]
-    Image.fromarray(np.vstack([np.hstack(cells[:2]), np.hstack(cells[2:])])).save(OUT / "bits.png", optimize=True)
+    Image.fromarray(np.vstack([np.hstack(cells[:2]), np.hstack(cells[2:])])).save(OUT / "bits.webp", quality=90, method=6, exact=True)
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     paint_pack()
     matter_pack()
+    detail_pack()
     foliage_atlas()
     bits_atlas()
-    for f in sorted(OUT.glob("*.png")):
+    for f in sorted(OUT.glob("*.webp")):
         print(f.name, f.stat().st_size // 1024, "KB")

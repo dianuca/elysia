@@ -6,16 +6,16 @@ const base = import.meta.env.BASE_URL;
 
 export async function loadAssets(onProgress) {
   const files = ['trees', 'plants', 'props', 'fenlop', 'puffkin', 'glimmoth', 'veilray'];
-  const maps = { uPaint: 'paint', uMatter: 'matter', uFoliage: 'foliage', uBits: 'bits' };
+  const maps = { uPaint: 'paint', uMatter: 'matter', uFoliage: 'foliage', uBits: 'bits', uDetail: 'detail' };
   let done = 0;
   const total = files.length + Object.keys(maps).length;
   const tick = (x) => { onProgress?.(++done / total); return x; };
   const gltf = new GLTFLoader(), tex = new THREE.TextureLoader();
   const textures = Object.entries(maps).map(async ([u, f]) => {
-    const t = await tex.loadAsync(`${base}textures/${f}.png`);
+    const t = await tex.loadAsync(`${base}textures/${f}.webp`);
     t.flipY = false;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     if (u === 'uFoliage' || u === 'uBits') t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     U[u].value = tick(t);
   });

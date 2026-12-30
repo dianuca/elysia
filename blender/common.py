@@ -66,7 +66,7 @@ class Mesh:
                 j = (i + 1) % m
                 self.face(a[i], a[j], b[j], b[i])
 
-    def tube(self, pts, radii, sides=8, data=None, vscale=0.25, uwrap=2, bumps=0.0, seed=0, cap=True):
+    def tube(self, pts, radii, sides=8, data=None, vscale=0.25, uwrap=2, bumps=0.0, seed=0, cap=True, ridge=0.0):
         """Sweeps a ring along a path. `data(t, angle)` returns vertex data."""
         pts = [Vector(p) for p in pts]
         n = len(pts)
@@ -89,6 +89,8 @@ class Mesh:
                 r = radii[i] if isinstance(radii, (list, tuple)) else radii(t) if callable(radii) else radii
                 if bumps:
                     r *= 1 + bumps * noise.noise(Vector((math.cos(ang) * 1.7, math.sin(ang) * 1.7, length * 0.6 + seed)))
+                if ridge:  # buttressed, fluted trunks read better in low light
+                    r *= 1 + ridge * (abs(math.sin(ang * 3.5 + seed + math.sin(length * 0.7 + seed) * 0.8)) - 0.55) * (1 - 0.6 * t)
                 q = p + (side * math.cos(a) + up * math.sin(a)) * r
                 dd = data(t, ang) if data else (1, 0, 0, 0)
                 row.append(self.vert(q, (uwrap * k / sides, length * vscale), dd))

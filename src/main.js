@@ -4,8 +4,9 @@ import { loadAssets } from './core/assets.js';
 import { Input } from './core/input.js';
 import { clamp, damp, smooth } from './core/noise.js';
 import { Post } from './core/post.js';
+import { Reflection, REFLECTED } from './core/reflection.js';
 import { Governor, guess, PRESETS } from './core/quality.js';
-import { U } from './core/shared.js';
+import { multisampled, U } from './core/shared.js';
 import { Store } from './core/store.js';
 import { Audio } from './audio/audio.js';
 import { arrivalShot, CameraRig } from './cinema/camera.js';
@@ -19,6 +20,7 @@ import { Wisp } from './life/wisp.js';
 import { Magic } from './magic/magic.js';
 import { Wounds } from './magic/wounds.js';
 import { UI } from './ui/ui.js';
+import { bakeCanopy } from './world/canopy.js';
 import { cullFlora, plantForest } from './world/flora.js';
 import { makeGrass } from './world/grass.js';
 import { bakeLayout, insideCavern, lineDistance, riverLine } from './world/layout.js';
@@ -58,7 +60,7 @@ const ui = new UI(document.getElementById('ui'), {
   drawMap: () => ui.chart(layout, wisp.pos, wounds.list.filter((w) => !wounds.whole(w)), here),
 });
 
-let renderer, scene, camera, post, rig, input, layout, state, sky, grass, places, water, creatures, wisp, magic, sparks, wounds, finder, garden, finale, intro = null;
+let renderer, scene, camera, post, rig, input, layout, state, sky, grass, places, water, creatures, wisp, magic, sparks, wounds, finder, garden, finale, mirror, intro = null;
 let chosen = null, picked = -1, here = null, time = 0, lesson = save.intro ? 3 : 0, moved = 0;
 const season = new THREE.Vector4(), wind = { boost: 0, now: 0.4 };
 let seasonIndex = clamp(save.season | 0, 0, 3), wave = null, queued = null, lastIdle = 0;
@@ -74,7 +76,9 @@ async function boot() {
   }
   renderer.shadowMap.enabled = quality.shadows > 0;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false; // frame() decides, so shadows and mirror can take turns
   renderer.info.autoReset = false;
+  multisampled.on = quality.msaa > 0;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(50, 1, 0.12, 420);
   const assets = await loadAssets((k) => ui.progress(k * 0.8));
@@ -90,10 +94,13 @@ async function boot() {
   water = makeWater(sky); scene.add(water);
   grass = makeGrass(quality.grass, quality.span); scene.add(grass);
   const forest = plantForest(scene, layout, assets.geo, quality.density);
+  bakeCanopy(layout, forest.spots);
   ui.progress(0.95); await nextFrame();
   places = buildPlaces(scene, layout, assets.geo, forest);
   sparks = new Sparks(); scene.add(sparks.mesh);
-  scene.add(makeMotes(quality.motes), makeLeaves(quality.leaves), makeSnow(quality.snow));
+  const drifting = [makeMotes(quality.motes), makeLeaves(quality.leaves), makeSnow(quality.snow)];
+  for (const o of [grass, ...water.children, ...drifting]) o.userData.plain = true; // no place in reflections
+  scene.add(...drifting);
   creatures = new Creatures(scene, layout, assets.creatures);
   wisp = new Wisp(scene, layout, assets.geo, sparks);
   const m = place('meadow'); wisp.teleport(...m.stand);
@@ -109,6 +116,8 @@ async function boot() {
       if (wounds.healed === wounds.total) setTimeout(() => ui.whisper('The forest is whole. It has something to give back.', 7), 5200);
     },
   });
+  scene.traverse((o) => { if (o.isLight || (o.isMesh && !o.userData.reach && !o.userData.plain && !(o.renderOrder > 3))) o.layers.enable(REFLECTED); });
+  mirror = new Reflection(renderer, quality.reflect);
   post = new Post(renderer, quality);
   input = new Input(canvas);
   rig = new CameraRig(camera, layout, calm);
@@ -144,6 +153,7 @@ function resize() {
   renderer.setPixelRatio(1);
   renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
   post.setSize(Math.round(w * dpr), Math.round(h * dpr));
+  mirror.setSize(Math.round(w * dpr), Math.round(h * dpr));
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 const governor = new Governor((s) => { resize(); grass.geometry.instanceCount = Math.round(quality.grass * clamp(s * 1.1, 0.4, 1)); });
@@ -329,14 +339,19 @@ function frame(dt) {
 
   if (!intro?.owns) { post.look.focus = rig.focus; post.look.aperture = rig.aperture; }
   post.look.warmth = season.z * 0.5 + season.y * 0.2 - season.w * 0.5;
-  post.look.exposure = damp(post.look.exposure, 1 + sky.cave * 0.35 + U.uNight.value * 0.16, 2, dt);
-  post.look.rays = damp(post.look.rays, 0.75 - U.uNight.value * 0.35, 2, dt);
+  post.look.exposure = damp(post.look.exposure, 1 + sky.cave * 0.35 + U.uNight.value * 0.16 + layout.woods(cp.x, cp.z) * 0.42, 1.2, dt); // eyes adjust under the trees
+  post.look.rays = damp(post.look.rays, 0.52 - U.uNight.value * 0.16, 2, dt);
 
   const river = lineDistance(riverLine, p.x, p.z), falls = Math.hypot(p.x - place('falls').x, p.z - place('falls').z);
   audio.update(dt, { season, night: U.uNight.value, cave: insideCavern(p.x, p.z), wind: wind.now, water: Math.max(smooth(22, 4, river) * 0.35, smooth(52, 12, falls)), magic: magic.mix, music: !intro && !finale.on });
 
   if (blind) return;
+  post.look.ao = governor.scale > 0.62; // struggling machines drop contact shade first
   renderer.info.reset();
+  // The mirror is only drawn when water can be in view.
+  const wet = Math.min(lineDistance(riverLine, cp.x, cp.z), Math.hypot(cp.x - place('falls').x, cp.z - place('falls').z) - 18, Math.hypot(cp.x - place('caverns').x - 8, cp.z - place('caverns').z + 6) - 4);
+  if (level === 'high' || tick % 2 === 0) mirror.render(scene, camera, wet < 34 + Math.max(0, cp.y) * 1.5 && U.uReveal.value > 60 && governor.scale > 0.7);
+  if (level === 'high' || tick % 2 === 1 || tick < 4) renderer.shadowMap.needsUpdate = true;
   post.render(scene, camera, time);
 }
 const TARGET = new THREE.Vector4(), FOCUS = new THREE.Vector3(), TMP = new THREE.Vector3(), FOND = new THREE.Color('#ffb3c9');

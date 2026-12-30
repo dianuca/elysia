@@ -164,7 +164,7 @@ export function makePuffs(list) {
         w = shove(w);
         float a = aInfo.w;
         if (k < .5) a *= sin(cyc * 3.1416) * (1. - s.w * .85);
-        else if (k < 1.5) a *= .5 + .5 * uNight;             // ground mist
+        else if (k < 1.5) a *= .34 + .55 * uNight;             // ground mist
         else if (k < 2.5) a *= smoothstep(.75, .2, st.r);     // ash
         else a *= smoothstep(.7, .15, st.r) * smoothstep(.75, .2, st.b); // dark veil
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -180,7 +180,7 @@ export function makePuffs(list) {
         float l = length(vP); if (l > 1.) discard;
         float n = texture2D(uPaint, vP * .16 + vI.yz + uTime * .006).r;
         float a = smoothstep(1., .0, l + (n - .5) * .7) * vI.w;
-        vec3 c = vI.x < 1.5 ? mix(uFogA, vec3(1.), .35) * mix(1., .62, uNight) + uFogSun * .15 : vI.x < 2.5 ? mix(vec3(.16,.14,.15), vec3(.42,.38,.37), n) * mix(1., .4, uNight) : mix(vec3(.012,.008,.03), vec3(.10,.05,.18), n * n);
+        vec3 c = vI.x < 1.5 ? mix(uFogA, vec3(1.), .30) * mix(1., .62, uNight) + uFogSun * (.10 + .55 * pow(max(dot(normalize(vW - cameraPosition), uSunDir), 0.), 3.)) : vI.x < 2.5 ? mix(vec3(.16,.14,.15), vec3(.42,.38,.37), n) * mix(1., .4, uNight) : mix(vec3(.012,.008,.03), vec3(.10,.05,.18), n * n);
         gl_FragColor = vec4(applyFog(c, vW), a);
       }`,
   }));

@@ -26,6 +26,10 @@ export const U = {
   uMatter: { value: null },
   uFoliage: { value: null },
   uBits: { value: null },
+  uDetail: { value: null }, // relief: soil, bark, stone
+  uShade: { value: null }, // baked canopy: r shelter, g cast shadow
+  uFocus: { value: new THREE.Vector3(0, 0, 40) }, // x, z, reach of the live shadow map
+  uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
   uSunDir: { value: new THREE.Vector3(0.5, 0.45, -0.7).normalize() },
   uSunColor: { value: new THREE.Color('#ffe2b0') },
   uFogA: { value: new THREE.Color('#9fb7c9') },
@@ -42,7 +46,8 @@ uniform float uTime, uReveal, uNight, uGlow;
 uniform vec4 uSeasonA, uSeasonB, uWind, uGust, uCast, uFog;
 uniform vec3 uWave, uSunDir, uSunColor, uFogA, uFogB, uFogSun, uCastColor, uWisp;
 uniform vec4 uActors[${ACTORS}];
-uniform sampler2D uState, uHeight, uMask, uZones, uPaint, uMatter, uFoliage, uBits;
+uniform sampler2D uState, uHeight, uMask, uZones, uPaint, uMatter, uFoliage, uBits, uDetail, uShade;
+uniform vec3 uFocus;
 
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 worldUv(vec2 p){ return p / (2. * HALF) + .5; }
@@ -84,6 +89,20 @@ vec3 bend(vec3 wp, vec3 root, float h, float flex, float touch){
   return wp;
 }
 
+// Slow cloud shadows, and the shade of trees beyond the live shadow map.
+float sunAt(vec3 w){
+  vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y;
+  float n = texture2D(uPaint, p * .0040 + uWind.xy * uTime * .0011).b * .62 + texture2D(uPaint, p * .0105 - uWind.yx * uTime * .0013).r * .38;
+  float cloud = mix(1., smoothstep(.34, .56, n), .46 * (1. - uNight * .6));
+  float far = smoothstep(uFocus.z * .72, uFocus.z * .94, distance(w.xz, uFocus.xy));
+  float leafy = dot(seasonAt(w.xz), vec4(1., 1., .8, .3));
+  return cloud * (1. - texture2D(uShade, gridUv(w.xz)).g * far * .8 * leafy * smoothstep(6., 1.5, w.y - groundAt(w.xz)));
+}
+// Less sky reaches the forest floor.
+float skyAt(vec3 w){
+  float leafy = dot(seasonAt(w.xz), vec4(1., 1., .85, .35));
+  return 1. - texture2D(uShade, gridUv(w.xz)).r * .36 * leafy * smoothstep(5., .5, w.y - groundAt(w.xz));
+}
 vec3 applyFog(vec3 c, vec3 w){
   c = max(c, vec3(0.));
   vec3 d = w - cameraPosition; float L = length(d); vec3 v = d / L;
@@ -91,7 +110,7 @@ vec3 applyFog(vec3 c, vec3 w){
   float f = 1. - exp(-pow(L * uFog.x, 1.55) * (.5 + low * .7));
   float s = pow(max(dot(v, uSunDir), 0.), 7.);
   vec3 fc = mix(uFogA, uFogB, clamp(v.y * 2.5 + .25, 0., 1.));
-  fc = mix(fc, uFogSun, s * .6);
+  fc = mix(fc, uFogSun, s * .5);
   return mix(c, fc, f * uFog.w) * revealAt(w.xz);
 }
 // The ring of coloured light around whoever is casting.
@@ -136,13 +155,28 @@ const PROJECT = /* glsl */ `
   gl_Position = projectionMatrix * mvPosition;
 `;
 
+/** Leaf edges use MSAA coverage when the frame buffer has samples. */
+export const multisampled = { on: false };
+
+/** Bump from a height texture: three taps, stable up close. */
+export const RELIEF = /* glsl */ `
+vec3 relief(vec3 N, vec3 vp, sampler2D t, vec2 u, vec3 ch, float k){
+  vec2 dx = dFdx(u), dy = dFdy(u);
+  float h = dot(texture2D(t, u).rgb, ch), hx = dot(texture2D(t, u + dx).rgb, ch) - h, hy = dot(texture2D(t, u + dy).rgb, ch) - h;
+  vec3 px = dFdx(vp), py = dFdy(vp), r1 = cross(py, N), r2 = cross(N, px);
+  float det = dot(px, r1);
+  return normalize(abs(det) * N - k * sign(det) * (hx * r1 + hy * r2));
+}
+`;
+
 /**
  * Turns a built-in lit material into a forest material.
  * local  – GLSL run on `transformed` in model space
  * world  – GLSL run on `wp` in world space; `root` is the instance origin
  * color  – fragment GLSL that edits `diffuseColor`, `glow` and `nrm`
  */
-export function enchant(mat, { local = '', world = '', color = '', vary = '', attrs = '', pars = '', uniforms = {}, flatNormal = false, after = '', id }) {
+export function enchant(mat, { local = '', world = '', color = '', vary = '', attrs = '', pars = '', uniforms = {}, flatNormal = false, after = '', id, cutout = false }) {
+  if (cutout && multisampled.on && !mat.isMeshDepthMaterial) mat.alphaToCoverage = true;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, uniforms);
     const head = `${GLSL}\nvarying vec3 vWorld;\n${vary}\n${pars}\n`;
@@ -151,12 +185,13 @@ export function enchant(mat, { local = '', world = '', color = '', vary = '', at
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${local}`)
       .replace('#include <project_vertex>', PROJECT.replace('//WORLD', world))
       .replace('#include <worldpos_vertex>', '#if defined(USE_SHADOWMAP) || defined(DISTANCE) || defined(USE_ENVMAP)\n vec4 worldPosition = vec4(wp, 1.);\n#endif');
-    let f = sh.fragmentShader.replace('#include <common>', `#include <common>\n${head}`);
-    if (mat.isMeshDepthMaterial) {
-      f = f.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n { vec3 glow = vec3(0.); vec3 nrm = vec3(0., 1., 0.);\n${color}\n }`);
+    let f = sh.fragmentShader.replace('#include <common>', `#include <common>\n${head}${RELIEF}`);
+    if (mat.isMeshDepthMaterial && !cutout) { /* solid shapes need no shading to cast a shadow */ } else if (mat.isMeshDepthMaterial) {
+      f = f.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n { vec3 glow = vec3(0.); float occl = 1.; vec3 nrm = vec3(0., 1., 0.);\n${color}\n }`);
     } else {
-      f = f.replace('#include <color_fragment>', `#include <color_fragment>\n vec3 glow = vec3(0.);\n vec3 nrm = normalize(vNormal);\n${color}`)
+      f = f.replace('#include <color_fragment>', `#include <color_fragment>\n vec3 glow = vec3(0.);\n float occl = 1.;\n vec3 nrm = normalize(vNormal);\n${color}`)
         .replace('#include <normal_fragment_begin>', flatNormal ? 'vec3 normal = nrm; vec3 nonPerturbedNormal = nrm;' : 'float faceDirection = gl_FrontFacing ? 1. : -1.;\n#ifdef DOUBLE_SIDED\n nrm *= faceDirection;\n#endif\n vec3 normal = nrm; vec3 nonPerturbedNormal = nrm;')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= sunAt(vWorld);\n reflectedLight.indirectDiffuse *= skyAt(vWorld) * occl;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += glow + diffuseColor.rgb * castLight(vWorld);')
         .replace('#include <opaque_fragment>', `${after}\n#include <opaque_fragment>`)
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vWorld);');

@@ -47,14 +47,14 @@ export function makeGrass(count, span) {
       vec4 st = stateAt(b), s = seasonAt(b), z = texture2D(uZones, gridUv(b));
       float y = groundAt(b);
       float edge = distance(b, uCenter) / (uSpan * .5);
-      float keep = step(aSeed.z * .9 + .04, m.r) * smoothstep(1., .8, edge) * revealAt(b) * step(${WATER.toFixed(1)}, y);
+      float keep = smoothstep(.7, 1.9, distance(vec3(b.x, y + .2, b.y), cameraPosition)) * step(aSeed.z * .9 + .04, m.r) * smoothstep(1., .8, edge) * revealAt(b) * step(${WATER.toFixed(1)}, y);
       float clump = texture2D(uPaint, b * .045).r;
-      float H = (.24 + .42 * clump + .26 * aSeed.w) * dot(s, vec4(1., 1.22, 1.02, .55)) * (1. + z.r * .25 + z.a * .3) * (.55 + .45 * smoothstep(0., .8, st.r)) * (.82 + .75 * st.g) * (1. - m.g * .6);
+      float H = (.20 + .46 * clump + .34 * aSeed.w * aSeed.w) * dot(s, vec4(1., 1.22, 1.02, .55)) * (1. + z.r * .25 + z.a * .3) * (.55 + .45 * smoothstep(0., .8, st.r)) * (.82 + .75 * st.g) * (1. - m.g * .6);
       H *= smoothstep(.0, .5, keep);
       float a = aSeed.w * 43.7 + aSeed.z * 17.;
       vec2 f = vec2(cos(a), sin(a));
       float v = position.y;
-      float w = mix(.018, .034, aSeed.z) * (1. - v * .55) * (1. + edge * 1.7) * (1. + s.w * .3);
+      float w = mix(.0095, .019, aSeed.z) * (1. - v * v * .72) * (1. + edge * 2.4) * (1. + s.w * .3);
       root = vec3(b.x, y - .02, b.y);
       wp = root + vec3(f.x, 0., f.y) * position.x * w + vec3(0., v * H, 0.);
       wp.xz += vec2(-f.y, f.x) * v * v * H * (.18 + .38 * aSeed.z);
@@ -67,10 +67,14 @@ export function makeGrass(count, span) {
       float br = texture2D(uPaint, p * .115).r * .6 + texture2D(uPaint, p * .031 + .37).r * .4;
       vec3 c = meadowTint(p, s, st, clamp(vG.x * .85 + (br - .5) * .55 + (vG.y - .5) * .28, 0., 1.));
       c = mix(c, vec3(.93,.96,1.), s.w * smoothstep(.45, 1., vG.x) * .8);
-      diffuseColor.rgb = c * mix(.42, 1.12, vG.x);
+      diffuseColor.rgb = c * mix(.40, 1.16, smoothstep(0., .9, vG.x));
+      occl = mix(.45, 1.05, vG.x);
       nrm = normalize((viewMatrix * vec4(normalize(vec3((vG.y - .5) * .7, 1., (fract(vG.y * 7.) - .5) * .7)), 0.)).xyz);
       vec3 V = normalize(vWorld - cameraPosition);
-      glow += c * uSunColor * pow(max(dot(V, uSunDir), 0.), 4.) * vG.x * .55 * (1. - uNight * .6);
+      float sun = sunAt(vWorld);
+      glow += c * uSunColor * pow(max(dot(V, uSunDir), 0.), 3.) * vG.x * .62 * (1. - uNight * .6) * sun;
+      float gloss = pow(max(dot(reflect(V, normalize(vec3((vG.y - .5) * .9, 1., (fract(vG.y * 7.) - .5) * .9))), uSunDir), 0.), 22.);
+      glow += uSunColor * gloss * smoothstep(.35, 1., vG.x) * .16 * (1. - uNight * .5) * sun;
       // a few tips carry light after dark
       float tip = step(.94, vG.y) * smoothstep(.75, 1., vG.x) * uNight * st.r * (1. - s.w * .6);
       glow += mix(vec3(.25,1.,.8), vec3(1.,.7,.95), texture2D(uZones, gridUv(p)).a) * tip * 1.5 * uGlow;

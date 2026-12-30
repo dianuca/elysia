@@ -7,10 +7,10 @@ import { GLSL, U } from '../core/shared.js';
 const C = (h) => new THREE.Color(h);
 const mood = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? C(v) : v]));
 const DAY = [
-  mood({ zenith: '#5b8fc4', mid: '#b9c9e0', horizon: '#ffd3cc', cloudLo: '#8f93c4', cloudHi: '#fff1e6', sun: '#ffdfb0', key: 3.0, skyFill: '#b8c9f0', groundFill: '#6d7a55', fill: 1.35, fogA: '#c9cdd8', fogB: '#a3b8d6', fogSun: '#ffd9b8', fog: 0.0060 }),
-  mood({ zenith: '#2f7fae', mid: '#8fc7cf', horizon: '#fbe6b0', cloudLo: '#7fa6b8', cloudHi: '#fffbe6', sun: '#ffe6a3', key: 3.4, skyFill: '#a5d3e6', groundFill: '#6f7f45', fill: 1.35, fogA: '#bcd6cc', fogB: '#8fbccb', fogSun: '#ffe9b0', fog: 0.0058 }),
-  mood({ zenith: '#6b6fae', mid: '#d3a3a0', horizon: '#ffbd73', cloudLo: '#8a5f86', cloudHi: '#ffdcae', sun: '#ffb766', key: 3.2, skyFill: '#b9a9d6', groundFill: '#8a5f3a', fill: 1.2, fogA: '#d9b4a0', fogB: '#a58fb8', fogSun: '#ffb870', fog: 0.0082 }),
-  mood({ zenith: '#5f86b8', mid: '#b3c9e0', horizon: '#f3e4ec', cloudLo: '#8fa5c6', cloudHi: '#ffffff', sun: '#ffeed8', key: 2.5, skyFill: '#c3d6f2', groundFill: '#93a5bd', fill: 1.45, fogA: '#d5dfea', fogB: '#a9c0dc', fogSun: '#fff0e0', fog: 0.0092 }),
+  mood({ zenith: '#5b8fc4', mid: '#b9c9e0', horizon: '#ffd3cc', cloudLo: '#8487bd', cloudHi: '#f7e6dc', sun: '#ffdfb0', key: 4.3, skyFill: '#b8c9f0', groundFill: '#6d7a55', fill: 1.22, fogA: '#c9cdd8', fogB: '#a3b8d6', fogSun: '#ffd9b8', fog: 0.0060 }),
+  mood({ zenith: '#2f7fae', mid: '#8fc7cf', horizon: '#fbe6b0', cloudLo: '#6f9ab4', cloudHi: '#f6f1dc', sun: '#ffe6a3', key: 4.8, skyFill: '#a5d3e6', groundFill: '#6f7f45', fill: 1.22, fogA: '#bcd6cc', fogB: '#8fbccb', fogSun: '#ffe9b0', fog: 0.0058 }),
+  mood({ zenith: '#6b6fae', mid: '#d3a3a0', horizon: '#ffbd73', cloudLo: '#8a5f86', cloudHi: '#ffdcae', sun: '#ffb766', key: 4.5, skyFill: '#b9a9d6', groundFill: '#8a5f3a', fill: 1.12, fogA: '#d9b4a0', fogB: '#a58fb8', fogSun: '#ffb870', fog: 0.0082 }),
+  mood({ zenith: '#5f86b8', mid: '#b3c9e0', horizon: '#f3e4ec', cloudLo: '#8fa5c6', cloudHi: '#ffffff', sun: '#ffeed8', key: 2.75, skyFill: '#c3d6f2', groundFill: '#93a5bd', fill: 1.25, fogA: '#d5dfea', fogB: '#a9c0dc', fogSun: '#fff0e0', fog: 0.0092 }),
 ];
 const DARK = [
   mood({ zenith: '#0d1740', mid: '#22336f', horizon: '#5a4f8f', cloudLo: '#141d4a', cloudHi: '#5e68a8', sun: '#a9bcff', key: 1.35, skyFill: '#4b62b8', groundFill: '#1f3040', fill: 1.1, fogA: '#36406f', fogB: '#1b2858', fogSun: '#7f86c9', fog: 0.0082 }),
@@ -36,13 +36,19 @@ export class Sky {
         ${GLSL}
         varying vec3 vD;
         uniform vec3 uZenith, uMid, uHorizon, uCloudLo, uCloudHi; uniform float uStars, uAurora, uShow;
+        float puff(vec2 q){
+          vec2 m = uWind.xy * uTime * .0016;
+          vec2 w = vec2(texture2D(uPaint, q * .021 + m * .5).b, texture2D(uPaint, q * .021 + .5).b) - .5;
+          float n = texture2D(uPaint, q * .036 + w * .11 + m).b * .56 + texture2D(uPaint, q * .083 + w * .2 + m * 1.6 + .3).b * .27 + texture2D(uPaint, q * .19 + m * 2.2).b * .12 + texture2D(uPaint, q * .34).r * .06;
+          return clamp((n - .515) * 6., 0., 1.);
+        }
         void main(){
           vec3 d = normalize(vD);
           float up = max(d.y, 0.);
           float sd = max(dot(d, uSunDir), 0.);
           vec3 c = mix(uHorizon, uMid, smoothstep(0., .28, up));
           c = mix(c, uZenith, smoothstep(.18, .85, up));
-          c += uFogSun * (pow(sd, 8.) * .17 + pow(sd, 60.) * .45) * (1. - uNight * .55);
+          c += uFogSun * (pow(sd, 8.) * .12 + pow(sd, 60.) * .42) * (1. - uNight * .55);
           // stars and a river of milk
           vec2 sp = vec2(atan(d.z, d.x) * 58., asin(clamp(d.y, -1., 1.)) * 74.);
           vec2 id = floor(sp); vec2 f = fract(sp) - .5; float h = hash12(id);
@@ -56,15 +62,15 @@ export class Sky {
           float disc = smoothstep(.99885, .9991, sd);
           float maria = texture2D(uPaint, d.xy * 5.).r;
           c = mix(c, mix(uSunColor * 6., vec3(.95,.97,1.) * (1.1 + maria * .9), smoothstep(.45, .7, uNight)), disc);
-          // brushed clouds
-          if (d.y > .015) {
-            vec2 q = d.xz / (d.y + .16);
-            float n = texture2D(uPaint, q * .045 + uWind.xy * uTime * .0011).r * .55 + texture2D(uPaint, q * .11 - uWind.yx * uTime * .0016 + .4).b * .35 + texture2D(uPaint, q * .27 + .1).r * .16;
-            float cl = smoothstep(.47, .78, n) * smoothstep(.015, .16, d.y);
-            float lit = texture2D(uPaint, q * .11 + uSunDir.xz * .05 + .2).r;
-            vec3 cc = mix(uCloudLo, uCloudHi, smoothstep(.25, .85, lit + sd * .35 - (n - .5) * .7));
-            cc += uFogSun * pow(sd, 10.) * (1. - cl) * 1.2;
-            c = mix(c, cc, cl * .82);
+          // clouds with body: a lit side, a shaded side and a bright rim
+          if (d.y > .012) {
+            vec2 q = d.xz / (d.y + .20);
+            float n0 = puff(q), n1 = puff(q + normalize(uSunDir.xz) * .22);
+            float cl = smoothstep(.02, .55, n0) * smoothstep(.012, .15, d.y);
+            float lit = clamp(.52 + (n0 - n1) * 1.5 - n0 * .34 + sd * .10, 0., 1.);
+            vec3 cc = mix(uCloudLo, uCloudHi, smoothstep(.12, .82, lit));
+            cc += uFogSun * pow(sd, 9.) * (1. - n0 * .8) * .42;
+            c = mix(c, cc, cl * .93);
           }
           // winter curtains
           if (uAurora > .01 && d.y > .02) {
@@ -94,10 +100,11 @@ export class Sky {
     const s = this.key.shadow.camera, e = quality.shadowSpan;
     s.left = s.bottom = -e; s.right = s.top = e; s.near = 5; s.far = 190;
     this.key.shadow.bias = -0.0006; this.key.shadow.normalBias = 0.09;
-    this.key.shadow.radius = 3;
+    this.key.shadow.radius = quality.shadows > 2048 ? 5 : 3;
     this.span = (2 * e) / (quality.shadows || 512);
     this.fill = new THREE.HemisphereLight(0xffffff, 0x445544, 1.2);
     scene.add(this.key, this.key.target, this.fill);
+    this.reach = e;
     this.t = 0;
     this.force = null; // cinematics can pin the hour
     this.cave = 0;
@@ -130,7 +137,7 @@ export class Sky {
     this.stars = damp(this.stars ?? 1, this.dim ?? 1, 0.5, dt);
     this.uniforms.uStars.value = smooth(0.35, 0.9, n) * this.stars;
     this.uniforms.uAurora.value = season.w * smooth(0.25, 0.8, n) * 0.9;
-    this.uniforms.uShow.value = smooth(70, 215, reveal);
+    this.uniforms.uShow.value = smooth(125, 232, reveal);
     this.key.color.copy(m.sun);
     this.key.intensity = m.key * smooth(6, 40, reveal) * lerp(1, 0.55, cave);
     this.fill.color.copy(m.skyFill).lerp(CAVE_FILL, cave * 0.7);
@@ -140,6 +147,7 @@ export class Sky {
     const g = this.span * 4;
     const x = Math.round(focus.x / g) * g, z = Math.round(focus.z / g) * g, y = Math.round(focus.y / g) * g;
     this.key.target.position.set(x, y, z);
+    U.uFocus.value.set(x, z, this.reach);
     this.key.position.set(x, y, z).addScaledVector(U.uSunDir.value, 95);
   }
 }

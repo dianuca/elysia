@@ -7,7 +7,7 @@ A living enchanted forest in the browser. A single seed falls into darkness; you
 | | |
 |---|---|
 | ![The Floating Waterfalls](docs/waterfalls.jpg) | ![The Crystal Caverns](docs/caverns.jpg) |
-| ![Winter night](docs/winter-night.jpg) | ![The Whispering Woods in autumn](docs/autumn-woods.jpg) |
+| ![Winter night](docs/winter-night.jpg) | ![The Ancient Sanctuary in autumn](docs/autumn-sanctuary.jpg) |
 | ![Your garden](docs/garden.jpg) | ![The finale](docs/finale.jpg) |
 
 **Live:** https://dianuca.github.io/elysia/
@@ -62,7 +62,9 @@ Everything is saved in the browser's local storage. Nothing is sent anywhere.
 | Pollen, spores, fireflies, leaves, snow, mist | `src/world/particles.js` |
 | Animal behaviour | `src/life/creatures.js` |
 | Opening, camera, finale | `src/cinema/` |
-| Bloom, sun rays, depth of field, grade | `src/core/post.js` |
+| Mirror images on water | `src/core/reflection.js` |
+| Baked tree shade for the distance | `src/world/canopy.js` |
+| Contact shade, bloom, sun rays, depth of field, sharpening, grade | `src/core/post.js` |
 | Synthesised sound and score | `src/audio/audio.js` |
 
 ### Models and textures
@@ -79,6 +81,6 @@ To edit a model by hand, import its `.glb` from `public/models/` into Blender an
 
 ### Performance
 
-Quality is chosen from the graphics chip and can be changed in Settings. While running, resolution and grass density adjust to the frame rate.
+Quality is chosen from the graphics chip and can be changed in Settings. High has 210,000 blades of grass, 4K shadows and full reflections; Medium takes turns between shadows and reflections; Low drops reflections and contact shade. While running, resolution and grass density adjust to the frame rate.
 
 Useful URL options: `?q=low|medium|high`, `?skip` (no opening), `?at=falls` (start at a place), `?debug` (exposes `window.elysia`).

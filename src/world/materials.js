@@ -49,7 +49,7 @@ export function leafMaterial(kind, { map = 'uFoliage', flex = 0.055, touch = 0, 
         pc = instanceMatrix * pc;
       #endif
       vec3 pivot = (modelMatrix * pc).xyz;
-      leaf *= smoothstep(1.3, 3.6, distance(pivot, cameraPosition)); // leaves draw back from the lens
+      leaf *= smoothstep(2.2, 6., distance(pivot, cameraPosition)); // leaves draw back from the lens
       wp = mix(pivot, wp, leaf);
       ${SCALE_UP}
       float h = max(0., wp.y - root.y);
@@ -62,30 +62,40 @@ export function leafMaterial(kind, { map = 'uFoliage', flex = 0.055, touch = 0, 
     `,
     color: /* glsl */ `
       vec4 tx = texture2D(${map}, vUvL);
-      float al = tx.a * (1. + max(0., log2(max(fwidth(vUvL.x), fwidth(vUvL.y)) * 1024.)) * .28);
-      if (al < .46) discard;
+      float al = tx.a * (1. + max(0., log2(max(fwidth(vUvL.x), fwidth(vUvL.y)) * 2048.)) * .24);
+      #ifdef ALPHA_TO_COVERAGE
+        al = clamp((al - .46) / max(fwidth(al), .0001) + .5, 0., 1.);
+        if (al <= 0.) discard;
+        diffuseColor.a = al;
+      #else
+        if (al < .46) discard;
+      #endif
       vec4 s = seasonAt(vWorld.xz);
       vec3 lo = uLo[0] * s.x + uLo[1] * s.y + uLo[2] * s.z + uLo[3] * s.w;
       vec3 hi = uHi[0] * s.x + uHi[1] * s.y + uHi[2] * s.z + uHi[3] * s.w;
       float br = texture2D(uPaint, vWorld.xz * .06 + vWorld.y * .05).r;
-      float k = clamp(vL.x * .72 + tx.r * .62 + (br - .5) * .4 - .42, 0., 1.);
+      float k = clamp(vL.x * .80 + tx.r * .70 + (br - .5) * .5 - .50, 0., 1.);
       vec3 c = mix(lo, hi, k);
       c = mix(c, c * mix(vec3(.72,.95,1.1), vec3(1.22,1.02,.78), vRnd), .75);
       c = mix(c, mix(vec3(.13,.10,.09), vec3(.42,.34,.26), k), 1. - smoothstep(.1, .8, vL.w));
       vec3 nw = normalize((vec4(nrm, 0.) * viewMatrix).xyz);
       float snow = s.w * smoothstep(.15, .7, nw.y + (tx.r - .5) * .9);
       c = mix(c, vec3(.92,.96,1.), snow * .9);
-      diffuseColor.rgb = c * mix(.5, 1.1, vL.x);
+      diffuseColor.rgb = c * mix(.58, 1.14, vL.x);
+      occl = mix(.72, 1.12, vL.x) * mix(.85, 1.1, tx.r);
       #ifndef DEPTH_PACKING
         vec3 V = normalize(vWorld - cameraPosition);
         float thru = pow(max(dot(V, uSunDir), 0.), 3.) * (.35 + .65 * vL.x);
-        glow += hi * uSunColor * thru * .55 * (1. - uNight * .75);
+        glow += c * uSunColor * thru * (.18 + tx.r * .62) * (1. - uNight * .75) * sunAt(vWorld);
+        float edgeLit = pow(1. - abs(dot(V, nw)), 3.) * max(0., dot(nw, uSunDir) * .5 + .5);
+        glow += hi * uSunColor * edgeLit * .16 * vL.x * (1. - uNight * .7);
         ${kind === 'heart' ? 'glow += mix(vec3(1.,.74,.32), vec3(.45,1.,.80), step(.6, fract(vL.y * 53.))) * smoothstep(.80, .97, vL.y) * tx.r * (.25 + uNight) * .9 * uGlow;' : ''}
         ${kind === 'fern' ? 'glow += hi * smoothstep(.45, 1., vL.z) * tx.r * uNight * .9 * vL.w * uGlow;' : ''}
         ${kind === 'blossom' ? 'glow += hi * uNight * .10 * vL.w * uGlow;' : ''}
       #endif
     `,
     flatNormal: true,
+    cutout: true,
   };
   const mat = enchant(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), opts);
   mat.userData.shadow = shadowOf(opts);
@@ -114,15 +124,20 @@ export function barkMaterial(kind, { climb = false } = {}) {
     `,
     color: /* glsl */ `
       vec4 s = seasonAt(vWorld.xz);
-      float b = texture2D(uMatter, vUvB).r;
+      vec2 bu = vUvB * vec2(1., 1.15);
+      float b = ${kind === 'mooncap' || kind === 'whisper' ? 'texture2D(uMatter, vUvB).r * .4 + .45' : 'texture2D(uDetail, bu).g'};
       float d = texture2D(uPaint, vWorld.xz * .2 + vWorld.y * .23).g;
-      float k = clamp(b * .75 + d * .3 - .05, 0., 1.);
+      float strokes = texture2D(uMatter, vUvB * 2.3).r;
+      float k = clamp(b * .62 + strokes * .22 + d * .24 - .06, 0., 1.);
       vec3 c = mix(uDark, uLite, k);
+      c = mix(c, c * mix(vec3(.86,.96,1.10), vec3(1.14,1.0,.84), texture2D(uPaint, vWorld.xz * .05 + vWorld.y * .06).b), .8);
+      ${kind === 'bramble' || kind === 'vine' || kind === 'mooncap' ? '' : `nrm = relief(nrm, -vViewPosition, uDetail, bu, vec3(0., 1., 0.), ${kind === 'whisper' ? '.012' : kind === 'heart' ? '.15' : '.060'} * smoothstep(60., 12., distance(vWorld, cameraPosition)));
+      occl = mix(.5, 1.1, b);`}
       ${kind === 'whisper' ? 'c = mix(c, uDark * .5, smoothstep(.72, .86, texture2D(uMatter, vUvB.yx * vec2(1.7, .6)).r) * .85);' : ''}
       ${kind === 'mooncap' ? 'c = mix(c, mix(vec3(.16,.13,.38), vec3(.62,.44,.86), k), step(.8, vB.a)); c = mix(c, vec3(.55,.9,.85), step(.8, vB.a) * vB.b);' : ''}
       vec3 nw = normalize((vec4(nrm, 0.) * viewMatrix).xyz);
       ${kind === 'bramble' || kind === 'vine' ? '' : `
-      float moss = smoothstep(.35, .8, nw.y * .55 + d * .5 + smoothstep(2.2, 0., vH) * .28) * (1. - s.w);
+      float moss = smoothstep(.42, .82, nw.y * .55 + d * .42 + (1. - b) * .16 + smoothstep(2.4, 0., vH) * .30) * (1. - s.w);
       c = mix(c, bySeason(s, vec3(.20,.38,.12), vec3(.15,.33,.11), vec3(.36,.30,.09), vec3(.3)) * (.6 + d * .8), moss * .85);`}
       c = mix(c, vec3(.92,.95,1.), s.w * smoothstep(.45, .8, nw.y + (d - .5) * .5) * .9);
       diffuseColor.rgb = c * mix(.35, 1.08, vB.r);
@@ -221,7 +236,10 @@ export function stoneMaterial(kind = 'rock') {
       vec3 mt = texture2D(uMatter, q.zy).rgb * w3.x + texture2D(uMatter, q.xz).rgb * w3.y + texture2D(uMatter, q.xy).rgb * w3.z;
       vec3 pt = texture2D(uPaint, q.zy * 1.3).rgb * w3.x + texture2D(uPaint, q.xz * 1.3).rgb * w3.y + texture2D(uPaint, q.xy * 1.3).rgb * w3.z;
       vec3 c = mix(${{ ruin: 'vec3(.20,.20,.25), vec3(.80,.76,.66)', cavern: 'vec3(.055,.065,.14), vec3(.34,.36,.50)', island: 'vec3(.19,.16,.24), vec3(.80,.69,.63)' }[kind] || 'vec3(.12,.14,.19), vec3(.56,.56,.55)'}, clamp(mt.g * .75 + pt.g * .3, 0., 1.));
-      c *= .86 + .28 * vS.a;
+      vec2 ru = w3.x > .5 ? vP.zy : (w3.y > .5 ? vP.xz : vP.xy);
+      float rk = ${kind === 'ruin' ? '.34' : '.21'};
+      float chip = texture2D(uDetail, ru * rk).b, grit = texture2D(uDetail, ru * rk * 3.1).b;
+      c *= (.60 + .52 * chip + .22 * grit) * (.86 + .28 * vS.a);
       c = mix(c, vec3(.55,.58,.34), smoothstep(.72, .86, pt.r) * smoothstep(.4, .6, pt.b) * ${kind === 'cavern' ? '0.' : '.5'});
       vec3 green = meadowTint(vWorld.xz, s, vec4(max(st.r, ${kind === 'island' ? '1.' : '.4'}), .3, 0., 0.), clamp(pt.r * .8 + pt.g * .2, 0., 1.));
       c = mix(c, green, smoothstep(.25, .6, vS.g + (pt.g - .5) * .5));
@@ -232,7 +250,8 @@ export function stoneMaterial(kind = 'rock') {
         glow += c * inside * vec3(.10,.16,.30) * vS.r;
         glow += mix(uRune, vec3(.75,.45,1.), smoothstep(.35, .7, pt.b)) * vS.b * (.35 + .65 * mt.b) * inside * (.6 + .4 * sin(uTime * .7 + vWorld.x * .4 + vWorld.y)) * .9;` : `
         glow += uRune * vS.b * (.12 + uNight * .5 + smoothstep(.1, .6, st.b) * 1.1 + uWake) * (.75 + .25 * sin(uTime * 1.6 + vWorld.y * 2.)) * uGlow;`}
-      nrm = normalize(nrm + (viewMatrix * vec4((mt.rgb - .5) * .35, 0.)).xyz);
+      nrm = relief(nrm, -vViewPosition, uDetail, ru * rk, vec3(0., 0., 1.), ${kind === 'ruin' ? '.07' : '.16'} * smoothstep(80., 14., distance(vWorld, cameraPosition)));
+      occl = mix(.5, 1.05, vS.r) * mix(.8, 1.1, chip);
     `,
     flatNormal: true,
   };

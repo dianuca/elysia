@@ -70,7 +70,7 @@ export class CameraRig {
       fov = 40; ap = 0.32; focus = P.distanceTo(L);
     } else {
       this.follow(dt, wisp, input, idle);
-      ap = 0.13 + 0.22 * smooth(12, 20, idle); focus = P.distanceTo(L);
+      ap = 0.045 + 0.26 * smooth(12, 20, idle); focus = P.distanceTo(L);
     }
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
