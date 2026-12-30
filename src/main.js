@@ -163,7 +163,7 @@ function refreshSeeds() { if (chosen && !(save.seeds[chosen] > 0)) chosen = null
 function foundSeed(kind, p) { save.seeds[kind.id] = (save.seeds[kind.id] || 0) + 1; sparks.burst(p, new THREE.Color(kind.color), 60, 2.4, 0.1); audio.seed(); ui.toast(`${kind.name} seed`); refreshSeeds(); store.save(); }
 
 function setSeason(i) {
-  if (i === seasonIndex && !queued) return;
+  if (i === seasonIndex && queued == null) return; // spring is 0, so test for null
   if (wave) { queued = i; ui.season(i); return; }
   seasonIndex = i; save.season = i; store.save();
   U.uSeasonA.value.copy(U.uSeasonB.value); oneHot(U.uSeasonB.value, i);
